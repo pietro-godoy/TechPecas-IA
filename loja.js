@@ -560,10 +560,13 @@ async function storeSubmitCheckout(event) {
     return;
   }
 
-  if (!endereco.cep || !endereco.logradouro || !endereco.numero || !endereco.cidade || endereco.estado.length !== 2) {
-    showWarning('Preencha CEP, logradouro, número, cidade e estado antes de finalizar.');
-    return;
-  }
+  const ufs = new Set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '));
+  const addressError = !/^\d{5}-?\d{3}$/.test(endereco.cep) ? 'Informe um CEP com 8 dígitos.'
+    : !ufs.has(endereco.estado) ? 'Selecione uma UF válida.'
+    : !/^[\p{L}\p{M}][\p{L}\p{M} .’'-]{1,99}$/u.test(endereco.cidade) ? 'Informe uma cidade válida, de 2 a 100 caracteres.'
+    : !/^(?:\d{1,10}|s\/n)$/i.test(endereco.numero) ? 'Informe o número residencial (até 10 dígitos) ou S/N.'
+    : !endereco.logradouro || endereco.logradouro.length > 250 ? 'Informe o logradouro (até 250 caracteres).' : null;
+  if (addressError) { showWarning(addressError); return; }
 
   const checkoutToken = storeGetCheckoutToken();
   if (!checkoutToken) {
@@ -798,6 +801,16 @@ function storeStartOrdersPolling() {
 
 document.addEventListener('DOMContentLoaded', () => {
   storeUpdateCartBadges();
+
+  const documentField = document.getElementById('checkoutCpfCnpj');
+  documentField?.addEventListener('input', () => {
+    documentField.value = documentField.value.replace(/\D/g, '').slice(0,14);
+  });
+  const cepField = document.getElementById('checkoutCep');
+  cepField?.addEventListener('input', () => {
+    const digits = cepField.value.replace(/\D/g,'').slice(0,8);
+    cepField.value = digits.length > 5 ? digits.slice(0,5)+'-'+digits.slice(5) : digits;
+  });
 
   const retryPedidoId = Number(new URLSearchParams(window.location.search).get('pedido') || 0);
   if (retryPedidoId && document.getElementById('checkoutForm')) {
