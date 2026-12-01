@@ -1225,11 +1225,11 @@ document.addEventListener('DOMContentLoaded', function() {
         tpSetSearchBusy(partForm, false);
       }
 
-      const rejected = [result, externalResult].find(item => item?.code === 'OUTSIDE_AUTOMOTIVE_SCOPE');
+      const rejected = [result, externalResult].find(item => ['OUTSIDE_AUTOMOTIVE_SCOPE','INVALID_VEHICLE'].includes(item?.code));
       if (rejected) {
         const area = document.getElementById('resultadoArea');
         if (area) { area.replaceChildren(); }
-        return showWarning(rejected.msg, 'Pesquisa fora do segmento automotivo');
+        return showWarning(rejected.msg, rejected.code === 'INVALID_VEHICLE' ? 'Veículo não identificado' : 'Pesquisa fora do segmento automotivo');
       }
       if (!result.ok && !externalResult.ok) {
         return showError(result.msg || externalResult.msg || 'Não foi possível concluir a pesquisa agora.');
