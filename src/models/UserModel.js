@@ -20,8 +20,8 @@ async function create({ username, password, email }) {
 
 async function findByCredentials(username, password) {
   const [rows] = await pool.execute(
-    'SELECT id, username, email, papel, senha FROM usuarios WHERE LOWER(username) = LOWER(?) LIMIT 1',
-    [username]
+    'SELECT id, username, email, papel, senha FROM usuarios WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?) LIMIT 1',
+    [username, username]
   );
   const row=rows[0];
   const dummy=['scrypt','0'.repeat(32),'0'.repeat(128)].join('$');
