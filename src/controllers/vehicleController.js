@@ -1,3 +1,4 @@
+const {validateVehicle}=require('../utils/vehicleValidation');
 const VehicleModel = require('../models/VehicleModel');
 const { normalizeText } = require('../utils/text');
 
@@ -22,6 +23,9 @@ async function create(req, res) {
   if (!usuarioId || !marca || !modelo || !ano) {
     return res.status(400).json({ ok: false, msg: 'Usuário, marca, modelo e ano são obrigatórios.' });
   }
+
+  const vehicleError=validateVehicle({marca,modelo,ano:req.body.ano,versao});
+  if(vehicleError)return res.status(400).json({ok:false,msg:vehicleError});
 
   try {
     const id = await VehicleModel.create({ usuarioId, marca, modelo, ano, versao });
