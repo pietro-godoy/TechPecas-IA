@@ -7,8 +7,10 @@ async function issueSession(req,res,usuario){
  return res.json({ok:true,usuario:{id:usuario.id,username:usuario.username,email:usuario.email||'',papel:usuario.papel||'cliente',token:'cookie'}});
 }
 async function register(req,res){
- const username=normalizeText(req.body.username),password=String(req.body.password||''),email=normalizeText(req.body.email);
- if(!/^[\p{L}\p{N}_.-]{3,40}$/u.test(username)||password.length<8||Buffer.byteLength(password)>256||email.length>254)return res.status(400).json({ok:false,msg:'Usuário de 3 a 40 caracteres e senha de 8 a 256 bytes são obrigatórios.'});
+ const username=normalizeText(req.body.username).normalize('NFC').replace(/ +/g,' '),password=typeof req.body.password==='string'?req.body.password:'',email=normalizeText(req.body.email).toLowerCase();
+ if(!/^[\p{L}\p{N}_.-]+(?:[ '’-][\p{L}\p{N}_.-]+)*$/u.test(username)||username.length<3||username.length>40)return res.status(400).json({ok:false,msg:'Informe um nome de 3 a 40 caracteres. Espaços e acentos são permitidos.'});
+ if(password.length<8||Buffer.byteLength(password)>256)return res.status(400).json({ok:false,msg:'A senha deve ter pelo menos 8 caracteres e no máximo 256 bytes.'});
+ if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(400).json({ok:false,msg:'Informe um e-mail válido.'});
  const reserved=normalizeText(process.env.ADMIN_USERNAME).toLowerCase();
  if(reserved&&username.toLowerCase()===reserved)return res.status(409).json({ok:false,msg:'Usuário indisponível.'});
  try{
