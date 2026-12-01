@@ -11,7 +11,8 @@ async function attachPix(response, request, log = console.warn) {
     return { ...response, pix: { encodedImage, payload, expirationDate: qr.expirationDate || null }, pixUnavailable: false };
   } catch (error) {
     const status = Number(error?.status);
-    log('Asaas: QR Pix indisponível', { httpStatus: Number.isInteger(status) && status >= 400 && status <= 599 ? status : null, timeout: error?.name === 'AbortError' });
+    const codes = Array.isArray(error?.asaas?.errors) ? [...new Set(error.asaas.errors.map(item => item?.code).filter(code => typeof code === 'string' && /^[a-z][a-z_]{1,79}$/i.test(code) && code.includes('_')))].slice(0, 5) : [];
+    log('Asaas: QR Pix indisponível', { errorCodes: codes, httpStatus: Number.isInteger(status) && status >= 400 && status <= 599 ? status : null, timeout: error?.name === 'AbortError' });
     return { ...response, pix: null, pixUnavailable: true };
   }
 }
