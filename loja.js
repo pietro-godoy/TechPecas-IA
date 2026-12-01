@@ -560,12 +560,14 @@ async function storeSubmitCheckout(event) {
     return;
   }
 
+  if (pagador.mobilePhone && !/^\d{10,11}$/.test(pagador.mobilePhone)) { showWarning('Informe um telefone com DDD e 10 ou 11 dígitos.'); return; }
   const ufs = new Set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '));
   const addressError = !/^\d{5}-?\d{3}$/.test(endereco.cep) ? 'Informe um CEP com 8 dígitos.'
     : !ufs.has(endereco.estado) ? 'Selecione uma UF válida.'
-    : !/^[\p{L}\p{M}][\p{L}\p{M} .’'-]{1,99}$/u.test(endereco.cidade) ? 'Informe uma cidade válida, de 2 a 100 caracteres.'
+    : !/^[\p{L}\p{M}][\p{L}\p{M} .’'-]{1,59}$/u.test(endereco.cidade) ? 'Informe uma cidade válida, de 2 a 60 caracteres.'
     : !/^(?:\d{1,10}|s\/n)$/i.test(endereco.numero) ? 'Informe o número residencial (até 10 dígitos) ou S/N.'
-    : !endereco.logradouro || endereco.logradouro.length > 250 ? 'Informe o logradouro (até 250 caracteres).' : null;
+    : !endereco.logradouro || endereco.logradouro.length > 120 ? 'Informe o endereço (até 120 caracteres).'
+    : endereco.complemento.length > 60 ? 'Complemento deve ter até 60 caracteres.' : null;
   if (addressError) { showWarning(addressError); return; }
 
   const checkoutToken = storeGetCheckoutToken();
@@ -804,7 +806,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const documentField = document.getElementById('checkoutCpfCnpj');
   documentField?.addEventListener('input', () => {
-    documentField.value = documentField.value.replace(/\D/g, '').slice(0,14);
+    const d = documentField.value.replace(/\D/g, '').slice(0,14);
+    documentField.value = d.length <= 11
+      ? d.replace(/^(\d{3})(\d)/,'$1.$2').replace(/^(\d{3}\.\d{3})(\d)/,'$1.$2').replace(/^(\d{3}\.\d{3}\.\d{3})(\d)/,'$1-$2')
+      : d.replace(/^(\d{2})(\d)/,'$1.$2').replace(/^(\d{2}\.\d{3})(\d)/,'$1.$2').replace(/^(\d{2}\.\d{3}\.\d{3})(\d)/,'$1/$2').replace(/^(\d{2}\.\d{3}\.\d{3}\/\d{4})(\d)/,'$1-$2');
+  });
+  const phoneField = document.getElementById('checkoutCelular');
+  phoneField?.addEventListener('input', () => {
+    const d = phoneField.value.replace(/\D/g,'').slice(0,11);
+    const local = d.slice(2);
+    const split = d.length === 11 ? 5 : 4;
+    phoneField.value = d.length <= 2 ? d : '('+d.slice(0,2)+') '+local.slice(0,split)+(local.length>split?'-'+local.slice(split):'');
   });
   const cepField = document.getElementById('checkoutCep');
   cepField?.addEventListener('input', () => {
