@@ -1,3 +1,4 @@
+const {validDocument,validateAddress}=require('./src/utils/checkoutValidation');
 const { attachPix } = require('./src/utils/asaasPix');
 const express = require('express');
 const cors = require('cors');
@@ -292,7 +293,7 @@ async function getOrCreateAsaasCustomer(user, payer, address) {
   const cpfCnpj = onlyDigits(payer.cpfCnpj);
   const name = normalizeText(payer.name);
 
-  if (!name || ![11, 14].includes(cpfCnpj.length)) {
+  if (!name || !validDocument(payer.cpfCnpj)) {
     const error = new Error('Informe nome completo e um CPF/CNPJ válido para gerar a cobrança.');
     error.code = 'INVALID_PAYER';
     throw error;
@@ -1615,6 +1616,8 @@ app.post('/api/pagamentos/asaas/criar', requireCustomer, async (req, res) => {
       return res.json(await attachPix(response, asaasRequest));
     }
 
+    if (!normalizeText(payer.name) || !validDocument(payer.cpfCnpj)) return res.status(400).json({ok:false,msg:'Informe o nome e um CPF de 11 ou CNPJ de 14 dígitos.'});
+
     if (shouldRetry) {
       const retryConn = await pool.getConnection();
 
@@ -1932,8 +1935,9 @@ app.post('/api/pedidos', requireCustomer, async (req, res) => {
   const itens=validItems?[...grouped].map(([pecaId,quantidade])=>({pecaId,quantidade})):[];
 
   const pagamentoValido = ['pix', 'cartao'].includes(formaPagamento);
-  const enderecoValido = endereco.cep && endereco.logradouro && endereco.numero &&
-    endereco.cidade && endereco.estado;
+  const addressError=validateAddress(endereco);
+  if(addressError)return res.status(400).json({ok:false,msg:addressError});
+  const enderecoValido=true;
 
   if (!itens.length || !pagamentoValido || !enderecoValido || checkoutToken.length < 12) {
     return res.status(400).json({
