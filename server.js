@@ -1,3 +1,4 @@
+const { attachPix } = require('./src/utils/asaasPix');
 const express = require('express');
 const cors = require('cors');
 const crypto = require('crypto');
@@ -1611,20 +1612,7 @@ app.post('/api/pagamentos/asaas/criar', requireCustomer, async (req, res) => {
         invoiceUrl: pedido.asaas_invoice_url || null
       };
 
-      if (pedido.asaas_billing_type === 'PIX') {
-        try {
-          const qr = await asaasRequest('/payments/' + encodeURIComponent(pedido.asaas_payment_id) + '/pixQrCode');
-          response.pix = {
-            encodedImage: qr.encodedImage || null,
-            payload: qr.payload || null,
-            expirationDate: qr.expirationDate || null
-          };
-        } catch (error) {
-          console.warn('Não foi possível recuperar QR Pix existente:', error.code||'erro');
-        }
-      }
-
-      return res.json(response);
+      return res.json(await attachPix(response, asaasRequest));
     }
 
     if (shouldRetry) {
@@ -1710,18 +1698,9 @@ app.post('/api/pagamentos/asaas/criar', requireCustomer, async (req, res) => {
       invoiceUrl: payment.invoiceUrl || null
     };
 
-    if (billingType === 'PIX' && payment.id) {
-      const qr = await asaasRequest('/payments/' + encodeURIComponent(payment.id) + '/pixQrCode');
-      response.pix = {
-        encodedImage: qr.encodedImage || null,
-        payload: qr.payload || null,
-        expirationDate: qr.expirationDate || null
-      };
-    }
-
-    return res.json(response);
+    return res.json(await attachPix(response, asaasRequest));
   } catch (error) {
-    console.error('Erro Asaas ao criar cobrança:', error.code||'erro');
+    console.error('Erro Asaas ao criar cobrança:', { httpStatus: Number.isInteger(error.status) ? error.status : null, timeout: error.name === 'AbortError' });
     return res.status(error.status && error.status < 500 ? error.status : 502).json({
       ok: false,
       msg: 'Não foi possível gerar o pagamento no Asaas.'
@@ -2228,7 +2207,7 @@ app.get('/api/pedidos', requireCustomer, async (req, res) => {
   try {
     const [rows] = await pool.execute(
       `SELECT p.id, p.subtotal, p.frete, p.valor_total, p.forma_pagamento,
-              p.status, p.criado_em,
+              p.status, p.criado_em, p.asaas_invoice_url,
               COUNT(ip.id) AS total_itens,
               GROUP_CONCAT(CONCAT(pc.nome, ' x', ip.quantidade) SEPARATOR ' • ') AS resumo_itens
        FROM pedidos p
