@@ -1225,8 +1225,14 @@ document.addEventListener('DOMContentLoaded', function() {
         tpSetSearchBusy(partForm, false);
       }
 
+      const rejected = [result, externalResult].find(item => item?.code === 'OUTSIDE_AUTOMOTIVE_SCOPE');
+      if (rejected) {
+        const area = document.getElementById('resultadoArea');
+        if (area) { area.replaceChildren(); }
+        return showWarning(rejected.msg, 'Pesquisa fora do segmento automotivo');
+      }
       if (!result.ok && !externalResult.ok) {
-        return showError('Não foi possível concluir a pesquisa agora.');
+        return showError(result.msg || externalResult.msg || 'Não foi possível concluir a pesquisa agora.');
       }
 
       tpRenderParts(
