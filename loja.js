@@ -298,7 +298,7 @@ function storeRenderPaymentResult(payment, pedidoId) {
       '<div class="payment-success-head"><span class="section-label dark-label">PAGAMENTO</span>' +
       '<h2>Cobrança Pix do pedido #' + Number(pedidoId) + '</h2>' +
       (qrImage || pix.payload ? '<p>Escaneie o QR Code ou copie o código Pix disponível.</p>' : '<p>A cobrança foi criada. O QR Code está temporariamente indisponível.</p>') + '</div>' +
-      '<div class="pix-payment-box">' +
+      '<div class="pix-payment-box' + (qrImage ? '' : ' pix-payment-box-no-qr') + '">' +
         qrImage +
         '<div class="pix-payment-details">' +
           '<strong>Aguardando pagamento</strong>' +
@@ -307,7 +307,10 @@ function storeRenderPaymentResult(payment, pedidoId) {
             ? '<textarea id="pixPayload" readonly>' + tpEscape(pix.payload) + '</textarea>' +
               '<button id="copyPixButton" type="button" class="secondary-cta button-reset">Copiar Pix</button>'
             : '<p class="muted-text">O código Pix copia e cola não está disponível neste momento.</p>') +
+          '<div class="pix-payment-actions">' +
+          (payment.pixUnavailable || !qrImage || !pix.payload ? '<button id="refreshPixButton" class="secondary-cta button-reset" type="button">Tentar recuperar QR Code</button><p id="refreshPixStatus" role="status" class="muted-text"></p>' : '') +
           (invoiceUrl ? '<a class="primary-cta payment-asaas-link" href="' + tpEscape(invoiceUrl) + '" target="_blank" rel="noopener noreferrer">Abrir pagamento Pix no Asaas</a>' : '<p class="muted-text">Consulte o pedido antes de tentar novamente.</p>') +
+          '</div>' +
         '</div>' +
       '</div>' +
       '<p id="paymentLiveStatus" class="payment-live-status">Aguardando confirmação do Asaas...</p>' +
@@ -315,6 +318,25 @@ function storeRenderPaymentResult(payment, pedidoId) {
         '<a class="primary-cta" href="pedidos.html?pedido=' + Number(pedidoId) + '">Acompanhar pedido <span>→</span></a>' +
         '<a class="secondary-cta" href="catalogo.html">Continuar comprando</a>' +
       '</div>';
+
+    document.getElementById('refreshPixButton')?.addEventListener('click', async () => {
+      const button = document.getElementById('refreshPixButton');
+      const status = document.getElementById('refreshPixStatus');
+      button.disabled = true;
+      status.textContent = 'Consultando a cobrança existente...';
+      try {
+        const result = await apiCall('/pagamentos/asaas/pedido/' + Number(pedidoId) + '/pix', {method:'GET'});
+        if(result.ok && result.pix && !result.pixUnavailable){
+          storeRenderPaymentResult(result, pedidoId);
+        }else{
+          status.textContent = result.ok ? 'O QR Code continua indisponível. Use o link do Asaas ou consulte seu pedido.' : (result.msg || 'Não foi possível recuperar o QR Code.');
+        }
+      }catch{
+        status.textContent = 'Não foi possível consultar o Pix agora.';
+      }finally{
+        button.disabled = false;
+      }
+    });
 
     document.getElementById('copyPixButton')?.addEventListener('click', async () => {
       const payload = document.getElementById('pixPayload')?.value || '';
