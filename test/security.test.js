@@ -23,7 +23,7 @@ test('Garagem e histórico utilizam somente o ID da sessão',async()=>{
  require.cache[vehicle]={id:vehicle,filename:vehicle,loaded:true,exports:{listByUser:async id=>{ids.push(id);return [];},create:async v=>{ids.push(v.usuarioId);return 1;},remove:async v=>{ids.push(v.usuarioId);return 1;}}};
  require.cache[history]={id:history,filename:history,loaded:true,exports:{listByUser:async id=>{ids.push(id);return [];},clearByUser:async id=>{ids.push(id);return 1;}}};
  const vc=require('../src/controllers/vehicleController'),hc=require('../src/controllers/historyController');
- const req={user:{id:7},query:{usuarioId:99},body:{usuarioId:99,marca:'Teste',modelo:'Teste',ano:2020},params:{id:1}};
+ const req={user:{id:7},query:{usuarioId:99},body:{usuarioId:99,marca:'Chevrolet',modelo:'Onix',ano:2020},params:{id:1}};
  await vc.list(req,response());await vc.create(req,response());await vc.remove(req,response());await hc.list(req,response());await hc.clear(req,response());assert.deepEqual(ids,[7,7,7,7,7]);
 });
 test('Cliente sem privilégio não passa pelo middleware administrativo',async()=>{
