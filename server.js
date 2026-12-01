@@ -1,4 +1,4 @@
-const {validDocument,validateAddress}=require('./src/utils/checkoutValidation');
+const {validDocument,validateAddress,validPhone}=require('./src/utils/checkoutValidation');
 const { attachPix } = require('./src/utils/asaasPix');
 const express = require('express');
 const cors = require('cors');
@@ -1617,6 +1617,8 @@ app.post('/api/pagamentos/asaas/criar', requireCustomer, async (req, res) => {
     }
 
     if (!normalizeText(payer.name) || !validDocument(payer.cpfCnpj)) return res.status(400).json({ok:false,msg:'Informe o nome e um CPF de 11 ou CNPJ de 14 dígitos.'});
+
+    if (!validPhone(payer.mobilePhone)) return res.status(400).json({ok:false,msg:'Informe um telefone com DDD e 10 ou 11 dígitos.'});
 
     if (shouldRetry) {
       const retryConn = await pool.getConnection();
