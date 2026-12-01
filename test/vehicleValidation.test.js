@@ -1,0 +1,8 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {validateVehicle,problemOutsideScope,filterDiagnosis}=require('../src/utils/vehicleValidation');
+test('Aceita veículos conhecidos e aliases',()=>{for(const [marca,modelo] of [['Chevrolet','Onix'],['VW','Gol'],['Fiat','Strada'],['Toyota','RAV4'],['Citroën','C3'],['Honda','CG 160']])assert.equal(validateVehicle({marca,modelo,ano:2022}),null);});
+test('Rejeita eletrônicos e marca/modelo incompatíveis',()=>{for(const [marca,modelo] of [['Xiaomi','Note 11'],['Apple','iPhone 16'],['Samsung','Galaxy S24'],['Fiat','Onix'],['Toyota','Note 11']])assert.ok(validateVehicle({marca,modelo,ano:2025}));});
+test('Valida ano e filtro opcional',()=>{assert.equal(validateVehicle({},true),null);assert.ok(validateVehicle({marca:'Fiat'},true));for(const ano of [0,1800,9999,'2022.5','22'])assert.ok(validateVehicle({marca:'Fiat',modelo:'Strada',ano}));});
+test('Distingue problemas de eletrônico de sintomas automotivos',()=>{assert.equal(problemOutsideScope('meu celular não carrega'),true);assert.equal(problemOutsideScope('não está carregando'),false);assert.equal(problemOutsideScope('celular não conecta na multimídia do carro'),false);});
+test('Rejeita resposta de IA fora de escopo e filtra componentes',()=>{assert.equal(filterDiagnosis({fora_escopo:true}),null);assert.equal(filterDiagnosis({componentes:[{nome:'Conector de carga do celular'}]}),null);const r=filterDiagnosis({resumo:'Possível problema elétrico',componentes:[{nome:'Alternador',termos_busca:['alternador','celular']},{nome:'Bateria iPhone'}]});assert.equal(r.componentes.length,1);assert.deepEqual(r.componentes[0].termos_busca,['alternador']);});
