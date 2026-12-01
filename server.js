@@ -528,8 +528,8 @@ async function searchExternalProducts({ termo, marca, modelo, ano }) {
   return {
     configured: true,
     query,
-    products: products.filter(product=>searchRelevance.relevantOffer(termo,product,{marca,modelo,ano})).slice(0,12),
-    descartados: products.filter(product=>!searchRelevance.relevantOffer(termo,product,{marca,modelo,ano})).length,
+    products: products.filter(product=>(searchRelevance.automotiveOffer(termo,product.title)&&searchRelevance.relevantOffer(termo,product,{marca,modelo,ano}))).slice(0,12),
+    descartados: products.filter(product=>!(searchRelevance.automotiveOffer(termo,product.title)&&searchRelevance.relevantOffer(termo,product,{marca,modelo,ano}))).length,
     provider: 'google_shopping'
   };
 }
@@ -2312,6 +2312,7 @@ async function findRelevantCatalogParts({termo,marca,modelo,ano}){
     FROM pecas p WHERE p.ativo=1 AND (${clauses.join(' OR ')}) ORDER BY p.id DESC LIMIT 200`,params);
   return rows.filter(p=>{
     const original=Number(p.auto_importado)?(String(p.descricao||'').split('Referência externa: ')[1]?.split('. Consulte as especificações')[0]||p.nome):p.nome;
+    if(Number(p.auto_importado)&&!searchRelevance.automotiveOffer(termo,original))return false;
     if(!searchRelevance.matchesPart(termo,original)&&searchRelevance.norm(p.sku)!==searchRelevance.norm(termo))return false;
     if(!modelo)return true;
     if(Number(p.aplicacao_cadastrada))return true;
@@ -2510,13 +2511,14 @@ async function extractOfferFacts(product, term){
 }
 
 async function autoImportExternalDrafts({ termo, marca, modelo, ano, products }) {
+  if(!searchRelevance.automotiveQuery(termo))return [];
   const candidates = (Array.isArray(products) ? products : [])
     .map((product) => ({
       ...product,
       numericPrice: Number(product.extractedPrice)
     }))
     .filter((product) => Number.isFinite(product.numericPrice) && product.numericPrice > 0)
-    .filter(product=>searchRelevance.relevantOffer(termo,product,{marca,modelo,ano}))
+    .filter(product=>(searchRelevance.automotiveOffer(termo,product.title)&&searchRelevance.relevantOffer(termo,product,{marca,modelo,ano})))
     .sort((a, b) => a.numericPrice - b.numericPrice)
     .slice(0, 2);
 
@@ -2535,6 +2537,7 @@ async function autoImportExternalDrafts({ termo, marca, modelo, ano, products })
     const thumbnail = /^https?:\/\//i.test(product.thumbnail || '') ? product.thumbnail : null;
     const vehicleText = [marca, modelo, ano].filter(Boolean).join(' ');
     const offer = offers[candidateIndex];
+    if(!searchRelevance.automotiveOffer(termo,offer.title)||!searchRelevance.relevantOffer(termo,{title:offer.title},{marca,modelo,ano}))continue;
     const importedName = offer.title.slice(0,120);
     const category = inferImportedCategory([termo, product.title].filter(Boolean).join(' '));
     const description =
@@ -2596,6 +2599,8 @@ app.post('/api/ofertas-externas/pesquisar', externalIpLimit, requireUser, extern
   if (termo.length < 2) {
     return res.status(400).json({ ok: false, msg: 'Digite o nome da peça que deseja procurar.' });
   }
+
+  if (!searchRelevance.automotiveQuery(termo)) return res.status(400).json({ok:false,code:'OUTSIDE_AUTOMOTIVE_SCOPE',msg:"A Tech Peças IA é especializada em peças e acessórios automotivos. Informe um produto relacionado ao seu veículo."});
 
   try {
     const result = await searchExternalProducts({ termo, marca, modelo, ano });
@@ -2670,6 +2675,8 @@ app.post('/api/pecas/pesquisar', requireUser, searchLimit, async (req, res) => {
   if (termo.length < 2) {
     return res.status(400).json({ ok: false, msg: 'Digite o nome da peça que deseja procurar.' });
   }
+
+  if (!searchRelevance.automotiveQuery(termo)) return res.status(400).json({ok:false,code:'OUTSIDE_AUTOMOTIVE_SCOPE',msg:"A Tech Peças IA é especializada em peças e acessórios automotivos. Informe um produto relacionado ao seu veículo."});
 
   try {
     const pecas=await findRelevantCatalogParts({termo,marca,modelo,ano});
