@@ -6156,3 +6156,12 @@ body.search-request-active * {
   background: #17191c;
   color: #f4f4f2;
 }
+
+/* Pix sem QR: usa toda a largura do cartão, sem reservar uma coluna vazia. */
+.pix-payment-box-no-qr { grid-template-columns: minmax(0,1fr); }
+.pix-payment-details { min-width: 0; }
+.pix-payment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin-top: .8rem; }
+.pix-payment-actions .primary-cta, .pix-payment-actions .secondary-cta { margin: 0; width: auto; max-width: 100%; white-space: normal; text-align: center; justify-content: center; }
+.pix-payment-actions [role="status"] { flex: 1 0 100%; margin: 0; }
+.pix-payment-actions [role="status"]:empty { display: none; }
+@media (max-width: 560px) { .pix-payment-actions { flex-direction: column; align-items: stretch; } .pix-payment-actions [role="status"] { flex: auto; } }
