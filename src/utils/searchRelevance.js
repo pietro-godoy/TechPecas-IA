@@ -30,3 +30,22 @@ function relevantOffer(term,product,vehicle){
   return true;
 }
 module.exports={matchesPart,vehicleStatus,relevantOffer,norm,tokens};
+ // Escopo conservador: só pesquisas com evidência explícita de peça/acessório.
+ const automotive=/\b(?:freios?|pastilhas?|discos? de freio|filtros?|velas?|ignicao|amortecedores?|suspensao|embreagem|cambio|radiador|alternador|motor|motores|baterias?|pneus?|rodas?|rolamentos?|correias?|bombas?|injetores?|bicos? injetores?|sensores?|juntas?|retentores?|buchas?|pivos?|terminais?|bieletas?|coifas?|semi eixo|semieixo|homocineticas?|escapamentos?|catalisadores?|silenciosos?|far[oó]is?|farois|lanternas?|retrovisores?|parachoques?|para choques?|capo|grade|parabrisa|para brisa|palhetas?|limpadores?|fechaduras?|batentes?|macanetas?|dobradicas?|carter|oleo|lubrificantes?|aditivos?|fus[ií]veis?|fusiveis|reles?|chicotes?|central multimidia|multimidia automotiva|tapetes?|calotas?|volantes?|direcao|pistoes?|pistao|aneis|bielas?|virabrequim|cabecote|valvulas?|termostatos?|tuchos?|turbinas?|turbo|compressor|condensador|evaporador|ventoinhas?|reservatorios?|mangueiras?|coxins?|tensores?|polias?|coletor|carburador|bobinas?|distribuidor|arranque|partida|cintos? de seguranca|airbags?|engates?|bagageiros?|estribos?|protetor de carter|limpa contato|fluido de freio|kit de distribuicao)\b/;
+ const context=/\b(?:automotiv[oa]s?|veicular(?:es)?|para (?:carro|carros|veiculo|veiculos|automovel|automoveis|moto|motos|caminhao|caminhoes)|de (?:carro|veiculo|automovel))\b/;
+ const unrelated=/\b(?:celulares?|smartphones?|iphone|notebooks?|laptops?|tablets?|televis(?:ao|oes)|tvs?|geladeiras?|freezers?|micro ondas|roupas?|tenis|sapatos?|perfumes?|videogames?|consoles?|computadores?|monitores?|smartwatch|relogios?)\b/;
+ const accessory=/\b(?:suportes?|carregadores?|adaptadores?|cabos?|transmissores?|organizadores?|capas?|holders?)\b/;
+ function automotiveQuery(value){
+   const n=norm(value);
+   if(!n)return false;
+   if(unrelated.test(n))return context.test(n)&&accessory.test(n)&&!/\b(?:notebooks?|laptops?|geladeiras?|freezers?|roupas?|tenis|sapatos?|perfumes?)\b/.test(n);
+   return automotive.test(n)||context.test(n)&&/\b(?:pecas?|acessorios?|suportes?|carregadores?|adaptadores?|cabos?|lampadas?|lampadas led|som|radio|camera|cadeirinha|compressor|aspirador|limpeza|cera|shampoo)\b/.test(n);
+ }
+ function automotiveOffer(term,title){
+   if(!automotiveQuery(term)||!automotiveQuery(title))return false;
+   const n=norm(title);
+   if(unrelated.test(n)&&!(context.test(n)&&accessory.test(n)))return false;
+   return true;
+ }
+ module.exports.automotiveQuery=automotiveQuery;
+ module.exports.automotiveOffer=automotiveOffer;
