@@ -46,17 +46,19 @@
         </form>
 
         <form id="registerForm" class="auth-form modern-auth-form" style="display:none;">
-          <label>Nome de usuário
-            <input type="text" id="registerUsername" placeholder="Como você quer ser chamado" autocomplete="username">
+          <label>Nome completo
+            <input type="text" id="registerUsername" placeholder="Digite seu nome completo" autocomplete="name" required minlength="3" maxlength="40" aria-describedby="registerNameHint">
+            <small id="registerNameHint">De 3 a 40 caracteres, com espaços e acentos.</small>
           </label>
           <label>Email
-            <input type="email" id="registerEmail" placeholder="seuemail@exemplo.com" autocomplete="email">
+            <input type="email" id="registerEmail" required maxlength="254" placeholder="seuemail@exemplo.com" autocomplete="email">
           </label>
           <label>Senha
-            <input type="password" id="registerPass" placeholder="Mínimo de 6 caracteres" autocomplete="new-password">
+            <input type="password" id="registerPass" placeholder="Mínimo de 8 caracteres" autocomplete="new-password" required minlength="8" maxlength="256" aria-describedby="registerPasswordHint">
+            <small id="registerPasswordHint">Use pelo menos 8 caracteres. Prefira uma senha longa e única.</small>
           </label>
           <label>Confirmar senha
-            <input type="password" id="registerPassConfirm" placeholder="Digite a senha novamente" autocomplete="new-password">
+            <input type="password" id="registerPassConfirm" required placeholder="Digite a senha novamente" autocomplete="new-password">
           </label>
           <button type="submit" class="primary-cta button-reset auth-submit">Criar conta <span>→</span></button>
         </form>
