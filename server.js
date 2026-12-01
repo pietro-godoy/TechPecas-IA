@@ -1708,6 +1708,21 @@ app.post('/api/pagamentos/asaas/criar', requireCustomer, async (req, res) => {
   }
 });
 
+// Recupera apenas o QR de uma cobrança já vinculada ao cliente.
+const pixRefreshLimit = rateLimit({limit:10,windowMs:15*60*1000,key:req=>req.user?.id||req.ip});
+app.get('/api/pagamentos/asaas/pedido/:id/pix', requireCustomer, pixRefreshLimit, async (req,res)=>{
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<=0)return res.status(400).json({ok:false,msg:'Pedido inválido.'});
+  try {
+    const [rows]=await pool.execute('SELECT id,status,asaas_payment_id,asaas_invoice_url,asaas_status,asaas_billing_type FROM pedidos WHERE id=? AND usuario_id=? LIMIT 1',[id,req.user.id]);
+    const p=rows[0];
+    if(!p)return res.status(404).json({ok:false,msg:'Pedido não encontrado.'});
+    if(p.status!=='aguardando_pagamento'||p.asaas_billing_type!=='PIX'||!p.asaas_payment_id)return res.status(409).json({ok:false,msg:'Este pedido não possui Pix pendente para recuperar.'});
+    res.set('Cache-Control','no-store');
+    return res.json(await attachPix({ok:true,pedidoId:id,paymentId:p.asaas_payment_id,billingType:'PIX',invoiceUrl:p.asaas_invoice_url,status:p.asaas_status},asaasRequest));
+  }catch(error){return res.status(500).json({ok:false,msg:'Não foi possível recuperar o Pix.'});}
+});
+
 app.get('/api/pagamentos/asaas/pedido/:id', requireUser, async (req, res) => {
   const pedidoId = Number(req.params.id);
   if (!pedidoId) return res.status(400).json({ ok: false, msg: 'Pedido inválido.' });
