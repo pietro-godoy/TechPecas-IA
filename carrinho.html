@@ -57,7 +57,7 @@
                 <input id="checkoutNome" type="text" autocomplete="name" placeholder="Nome do pagador" required>
               </label>
               <label>CPF/CNPJ
-                <input id="checkoutCpfCnpj" type="text" inputmode="numeric" placeholder="Somente números" required>
+                <input id="checkoutCpfCnpj" type="text" inputmode="numeric" maxlength="14" minlength="11" pattern="[0-9]{11}|[0-9]{14}" title="CPF: 11 dígitos; CNPJ: 14 dígitos" placeholder="CPF (11) ou CNPJ (14)" required>
               </label>
               <label>E-mail
                 <input id="checkoutEmail" type="email" autocomplete="email" placeholder="email@exemplo.com">
@@ -72,12 +72,12 @@
           <div class="checkout-block">
             <h2>Entrega</h2>
             <div class="checkout-fields">
-              <label>CEP<input id="checkoutCep" type="text" inputmode="numeric" placeholder="00000-000" required></label>
+              <label>CEP<input id="checkoutCep" type="text" inputmode="numeric" maxlength="9" pattern="[0-9]{5}-?[0-9]{3}" autocomplete="postal-code" placeholder="00000-000" required></label>
               <label class="field-wide">Logradouro<input id="checkoutLogradouro" type="text" placeholder="Rua / Avenida" required></label>
-              <label>Número<input id="checkoutNumero" type="text" placeholder="123" required></label>
+              <label>Número<input id="checkoutNumero" type="text" maxlength="10" pattern="[0-9]{1,10}|[sS]/[nN]" title="Até 10 dígitos ou S/N" placeholder="123 ou S/N" required></label>
               <label>Complemento<input id="checkoutComplemento" type="text" placeholder="Opcional"></label>
-              <label>Cidade<input id="checkoutCidade" type="text" required></label>
-              <label>Estado<input id="checkoutEstado" type="text" maxlength="2" placeholder="SP" required></label>
+              <label>Cidade<input id="checkoutCidade" type="text" minlength="2" maxlength="100" autocomplete="address-level2" required></label>
+              <label>Estado<select id="checkoutEstado" autocomplete="address-level1" required><option value="">Selecione</option><option value="AC">AC</option><option value="AL">AL</option><option value="AP">AP</option><option value="AM">AM</option><option value="BA">BA</option><option value="CE">CE</option><option value="DF">DF</option><option value="ES">ES</option><option value="GO">GO</option><option value="MA">MA</option><option value="MT">MT</option><option value="MS">MS</option><option value="MG">MG</option><option value="PA">PA</option><option value="PB">PB</option><option value="PR">PR</option><option value="PE">PE</option><option value="PI">PI</option><option value="RJ">RJ</option><option value="RN">RN</option><option value="RS">RS</option><option value="RO">RO</option><option value="RR">RR</option><option value="SC">SC</option><option value="SP">SP</option><option value="SE">SE</option><option value="TO">TO</option></select></label>
             </div>
           </div>
 
