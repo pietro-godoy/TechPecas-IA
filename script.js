@@ -1,9 +1,7 @@
-const API_BASE_URL = window.API_CONFIG?.API_BASE_URL || 
-  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-    ? `http://${window.location.hostname}:3000/api`
-    : `${window.location.protocol}//${window.location.hostname}/api`);
+const API_BASE_URL = window.API_CONFIG?.API_BASE_URL || `${window.location.origin}/api`;
 
 const USER_KEY = "techpecas_user";
+function firstName(name) { return String(name || "").trim().split(/\s+/)[0] || ""; }
 
 function getCurrentUser() {
   try{const raw=localStorage.getItem(USER_KEY);const user=raw?JSON.parse(raw):null;
@@ -203,7 +201,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (currentUsername) {
       // Usuário logado - mostrar nome e botão de sair
       navAuth.innerHTML = `
-        <span class="nav-user">${tpEscape(currentUsername)}</span>
+        <span class="nav-user">${tpEscape(firstName(currentUsername))}</span>
         <button id="navLogout" class="nav-logout">Sair</button>
       `;
       
@@ -344,8 +342,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
       }
 
-      if (username.length < 3) {
-        showWarning("O nome de usuário deve ter no mínimo 3 caracteres.", "Nome de usuário curto");
+      if (username.length < 3 || username.length > 40 || !/^[\p{L}\p{N}_.-]+(?:[ '’-][\p{L}\p{N}_.-]+)*$/u.test(username.normalize('NFC').replace(/ +/g,' '))) {
+        showWarning("Informe um nome de 3 a 40 caracteres. Espaços e acentos são permitidos.", "Nome inválido");
         registerUsername.focus();
         return;
       }
@@ -368,8 +366,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
       }
 
-      if (password.length < 6) {
-        showWarning("A senha deve ter no mínimo 6 caracteres.", "Senha curta");
+      if (password.length < 8 || new TextEncoder().encode(password).length > 256) {
+        showWarning("A senha deve ter pelo menos 8 caracteres e no máximo 256 bytes.", "Senha inválida");
         registerPass.focus();
         return;
       }
@@ -446,7 +444,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   if (userArea) {
     if (currentUsername) {
-      userArea.innerHTML = `<div class="user-pill"><span>${tpEscape(currentUsername)}</span><button id="btnLogout2" type="button">Sair</button></div>`;
+      userArea.innerHTML = `<div class="user-pill"><span>${tpEscape(firstName(currentUsername))}</span><button id="btnLogout2" type="button">Sair</button></div>`;
       const btnLogout2 = document.getElementById("btnLogout2");
       btnLogout2.addEventListener("click", async () => {
         await logoutCurrentUser();
@@ -1409,7 +1407,7 @@ document.addEventListener('DOMContentLoaded', function() {
   const garageUserArea = document.getElementById('garageUserArea');
   if (garageUserArea) {
     garageUserArea.innerHTML =
-      '<div class="user-pill"><span>' + tpEscape(user.username) + '</span>' +
+      '<div class="user-pill"><span>' + tpEscape(firstName(user.username)) + '</span>' +
       '<button id="garageLogout" type="button">Sair</button></div>';
     document.getElementById('garageLogout')?.addEventListener('click', async function() {
       await logoutCurrentUser();
