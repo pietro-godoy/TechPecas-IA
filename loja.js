@@ -270,6 +270,14 @@ function storeOnlyDigits(value) {
   return String(value || '').replace(/\D/g, '');
 }
 
+function storeSafeInvoiceUrl(value) {
+  try {
+    const url = new URL(String(value || ''));
+    const host = url.hostname.toLowerCase();
+    return url.protocol === 'https:' && !url.username && !url.password && (host === 'asaas.com' || host.endsWith('.asaas.com')) ? url.href : '';
+  } catch { return ''; }
+}
+
 function storeRenderPaymentResult(payment, pedidoId) {
   const container = document.getElementById('paymentResult');
   if (!container) return;
@@ -281,14 +289,15 @@ function storeRenderPaymentResult(payment, pedidoId) {
 
   if (payment.billingType === 'PIX') {
     const pix = payment.pix || {};
-    const qrImage = pix.encodedImage
-      ? '<img class="pix-qr-image" src="data:image/png;base64,' + pix.encodedImage + '" alt="QR Code Pix">'
+    const invoiceUrl = storeSafeInvoiceUrl(payment.invoiceUrl);
+    const qrImage = typeof pix.encodedImage === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(pix.encodedImage)
+      ? '<img class="pix-qr-image" src="data:image/png;base64,' + tpEscape(pix.encodedImage) + '" alt="QR Code Pix">'
       : '';
 
     container.innerHTML =
       '<div class="payment-success-head"><span class="section-label dark-label">PAGAMENTO</span>' +
-      '<h2>Pix gerado para o pedido #' + Number(pedidoId) + '</h2>' +
-      '<p>Escaneie o QR Code ou copie o código Pix abaixo.</p></div>' +
+      '<h2>Cobrança Pix do pedido #' + Number(pedidoId) + '</h2>' +
+      (qrImage || pix.payload ? '<p>Escaneie o QR Code ou copie o código Pix disponível.</p>' : '<p>A cobrança foi criada. O QR Code está temporariamente indisponível.</p>') + '</div>' +
       '<div class="pix-payment-box">' +
         qrImage +
         '<div class="pix-payment-details">' +
@@ -297,7 +306,8 @@ function storeRenderPaymentResult(payment, pedidoId) {
           (pix.payload
             ? '<textarea id="pixPayload" readonly>' + tpEscape(pix.payload) + '</textarea>' +
               '<button id="copyPixButton" type="button" class="secondary-cta button-reset">Copiar Pix</button>'
-            : '<p class="muted-text">QR Code criado, mas o código copia e cola não foi retornado.</p>') +
+            : '<p class="muted-text">O código Pix copia e cola não está disponível neste momento.</p>') +
+          (invoiceUrl ? '<a class="primary-cta payment-asaas-link" href="' + tpEscape(invoiceUrl) + '" target="_blank" rel="noopener noreferrer">Abrir pagamento Pix no Asaas</a>' : '<p class="muted-text">Consulte o pedido antes de tentar novamente.</p>') +
         '</div>' +
       '</div>' +
       '<p id="paymentLiveStatus" class="payment-live-status">Aguardando confirmação do Asaas...</p>' +
@@ -323,7 +333,7 @@ function storeRenderPaymentResult(payment, pedidoId) {
 
     storeStartPaymentPolling(pedidoId);
   } else {
-    const invoiceUrl = /^https?:\/\//i.test(payment.invoiceUrl || '') ? payment.invoiceUrl : '';
+    const invoiceUrl = storeSafeInvoiceUrl(payment.invoiceUrl);
 
     container.innerHTML =
       '<div class="payment-success-head"><span class="section-label dark-label">PAGAMENTO SEGURO</span>' +
@@ -666,6 +676,9 @@ async function storeLoadOrders(options = {}) {
       '</div>' +
       (['aguardando_pagamento','pagamento_recusado','vencido'].includes(order.status)
         ? '<div class="order-actions-row">' +
+            (order.status === 'aguardando_pagamento' && storeSafeInvoiceUrl(order.asaas_invoice_url)
+              ? '<a class="primary-cta" href="' + tpEscape(storeSafeInvoiceUrl(order.asaas_invoice_url)) + '" target="_blank" rel="noopener noreferrer">Abrir pagamento no Asaas</a>'
+              : '') +
             (['pagamento_recusado','vencido'].includes(order.status)
               ? '<a class="secondary-cta" href="carrinho.html?pedido=' + Number(order.id) + '">Tentar pagamento novamente</a>'
               : '') +
