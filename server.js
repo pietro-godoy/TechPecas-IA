@@ -636,121 +636,42 @@ function isTransientGeminiError(error) {
   );
 }
 
-function withGeminiTimeout(promise, timeoutMs, modelName) {
-  let timeoutId;
-
-  const timeoutPromise = new Promise((_, reject) => {
-    timeoutId = setTimeout(() => {
-      const error = new Error(`Gemini ${modelName} excedeu o limite de ${timeoutMs}ms`);
-      error.code = 'GEMINI_TIMEOUT';
-      error.status = 408;
-      reject(error);
-    }, timeoutMs);
-  });
-
-  return Promise.race([promise, timeoutPromise])
-    .finally(() => clearTimeout(timeoutId));
-}
-
-async function generateWithRetry(modelName, prompt, maxRetries, baseDelayMs, timeoutMs) {
-  const model = genAI.getGenerativeModel({
-    model: modelName,
-    generationConfig: {
-      responseMimeType: 'application/json',
-      temperature: 0.2,
-      maxOutputTokens: 700
-    }
-  });
+// Limite real de rede via SDK; sem requisições abandonadas em Promise.race.
+const geminiCooldown=new Map();
+let geminiInteractiveActive=0;
+async function generateJsonWithGemini(prompt,{interactive=false}={}){
+  if(!process.env.GOOGLE_API_KEY)throw new Error('GOOGLE_API_KEY não configurada');
+  const primary=process.env.GEMINI_DIAG_MODEL||'gemini-3.5-flash-lite';
+  const fallback=process.env.GEMINI_DIAG_FALLBACK_MODEL||'gemini-3.8-flash';
+  const models=[...new Set([primary,fallback])];
+  const deadline=Date.now()+(interactive?12000:5000);
+  if(interactive)geminiInteractiveActive++;
   let lastError;
-
-  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-    try {
-      const result = await withGeminiTimeout(
-        model.generateContent(prompt),
-        timeoutMs,
-        modelName
-      );
-
-      return {
-        data: parseGeminiJson(result.response.text()),
-        model: modelName,
-        attempts: attempt + 1
-      };
-    } catch (error) {
-      lastError = error;
-
-      if (!isTransientGeminiError(error) || attempt === maxRetries) {
-        throw error;
-      }
-
-      const delay = Math.min(750, Math.max(200, baseDelayMs));
-      const status = getGeminiStatus(error) || 'temporário';
-
-      console.warn(
-        `⚠️ Gemini ${modelName} indisponível (${status}). ` +
-        `Tentativa ${attempt + 1}/${maxRetries + 1}; nova tentativa em ${delay}ms...`
-      );
-      await sleep(delay);
-    }
-  }
-
-  throw lastError;
-}
-
-async function generateJsonWithGemini(prompt) {
-  if (!process.env.GOOGLE_API_KEY) {
-    throw new Error('GOOGLE_API_KEY não configurada');
-  }
-
-  // Para a triagem do Tech Peças priorizamos o Flash-Lite, que é mais rápido
-  // para respostas estruturadas simples. O 3.8 Flash fica como reserva.
-  // Não dependemos dos valores antigos do Render (3.8/3.6), pois ambos podem
-  // sofrer indisponibilidade temporária e aumentar muito o tempo de resposta.
-  const primaryModel = process.env.GEMINI_DIAG_MODEL || 'gemini-3.5-flash-lite';
-  const fallbackModel = process.env.GEMINI_DIAG_FALLBACK_MODEL || 'gemini-3.8-flash';
-
-  const maxRetries = 0;
-  const baseDelayMs = Math.max(200, Number(process.env.GEMINI_RETRY_BASE_MS ?? 400));
-  const timeoutMs = Math.min(
-    8000,
-    Math.max(3500, Number(process.env.GEMINI_TIMEOUT_MS ?? 6000))
-  );
-  const models = [...new Set([primaryModel, fallbackModel].filter(Boolean))];
-  let lastError;
-
-  for (const modelName of models) {
-    try {
-      const response = await generateWithRetry(
-        modelName,
-        prompt,
-        maxRetries,
-        baseDelayMs,
-        timeoutMs
-      );
-
-      if (modelName !== primaryModel) {
-        console.log(`✅ Gemini respondeu usando o modelo reserva: ${modelName}`);
-      }
-
-      return response.data;
-    } catch (error) {
-      lastError = error;
-
-      // Erros permanentes (ex.: API key inválida) não devem ser mascarados tentando outro modelo.
-      if (!isTransientGeminiError(error)) {
-        throw error;
-      }
-
-      if (modelName !== models[models.length - 1]) {
-        console.warn(
-          `🔁 Gemini ${modelName} falhou (${getGeminiStatus(error) || error.code || 'erro'}). ` +
-          `Tentando ${fallbackModel}...`
-        );
+  try{
+    for(const name of models){
+      if(!interactive&&geminiInteractiveActive)break;
+      if((geminiCooldown.get(name)||0)>Date.now())continue;
+      const remaining=deadline-Date.now();
+      if(remaining<500)break;
+      const timeout=Math.min(interactive?6500:3500,remaining);
+      try{
+        const model=genAI.getGenerativeModel({model:name,generationConfig:{responseMimeType:'application/json',temperature:0.2,maxOutputTokens:interactive?700:500}});
+        const result=await model.generateContent(prompt,{timeout});
+        geminiCooldown.delete(name);
+        return parseGeminiJson(result.response.text());
+      }catch(error){
+        lastError=error;
+        const status=getGeminiStatus(error);
+        const temporary=isTransientGeminiError(error)||error?.name==='AbortError';
+        if(!temporary&&status!==404&&!(error instanceof SyntaxError))throw error;
+        if(temporary||status===404)geminiCooldown.set(name,Date.now()+(status===429?60000:status===404?120000:15000));
+        console.warn('Gemini modelo indisponível:',name,status||error.code||error.name||'erro');
       }
     }
-  }
-
-  throw lastError || new Error('Gemini indisponível no momento.');
+    const error=new Error('Gemini temporariamente indisponível');
+    error.status=503;error.code='GEMINI_UNAVAILABLE';
+    throw error;
+  }finally{if(interactive)geminiInteractiveActive--;}
 }
 
 async function saveHistory(usuarioId, termo, tipo = 'busca') {
@@ -835,7 +756,7 @@ Regras:
 - Retorne somente JSON, sem markdown.`;
 
   try {
-    const analise = filterDiagnosis(await generateJsonWithGemini(prompt));
+    const analise = filterDiagnosis(await generateJsonWithGemini(prompt,{interactive:true}));
     if(!analise)return res.status(422).json({ok:false,msg:'Não foi possível identificar componentes automotivos para esse relato. Descreva melhor o problema do veículo.'});
     const payload = {
       veiculo: { marca, modelo, ano, versao },
@@ -904,7 +825,7 @@ function marcaRealDoAnuncio(value){
   return v&&v.length<=100&&!/^(linha tech peças|demoparts|gen[eé]rico|sem marca|n[aã]o (informad[oa]|identificad[oa])|desconhecid[oa])$/i.test(v)?v:null;
 }
 async function atualizarFichasAutomaticamente(){
-  if(fichaWorkerBusy||!process.env.SERPAPI_KEY||!process.env.GOOGLE_API_KEY||process.env.FICHA_AUTO_ENABLED==='false')return;
+  if(fichaWorkerBusy||geminiInteractiveActive||!process.env.SERPAPI_KEY||!process.env.GOOGLE_API_KEY||process.env.FICHA_AUTO_ENABLED!=='true')return;
   fichaWorkerBusy=true;
   try{
     await pool.query("CREATE TABLE IF NOT EXISTS produto_ficha_pesquisa (peca_id INT PRIMARY KEY, identidade VARCHAR(300) NOT NULL, sugestoes JSON NULL, status VARCHAR(30) NOT NULL, pesquisado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)");
@@ -992,7 +913,7 @@ app.post('/api/admin/integracoes/testar',requireAdmin,async(req,res)=>{
       probe('MySQL',async()=>{await pool.query('SELECT 1');return {detalhe:'Conexão validada'};}),
       probe('SerpApi',async()=>{if(!process.env.SERPAPI_KEY)return {status:'nao_configurado',detalhe:'SERPAPI_KEY ausente'};const params=new URLSearchParams({engine:'google_shopping',q:'filtro de oleo automotivo',gl:'br',hl:'pt-br',api_key:process.env.SERPAPI_KEY});const response=await fetch('https://serpapi.com/search.json?'+params,{signal:AbortSignal.timeout(12000)});if(!response.ok){const e=new Error('Pesquisa recusada');e.status=response.status;throw e;}const data=await response.json();if(data.error)throw new Error('Pesquisa recusada');return {detalhe:'Consulta respondida',resultados:Array.isArray(data.shopping_results)?data.shopping_results.length:0};}),
       probe('Gemini',async()=>{if(!process.env.GOOGLE_API_KEY)return {status:'nao_configurado',detalhe:'GOOGLE_API_KEY ausente'};const data=await generateJsonWithGemini('Retorne apenas JSON {"teste":"ok"}');if(data?.teste!=='ok')throw new Error('Resposta inesperada');return {detalhe:'Resposta JSON validada'};}),
-      probe('Fichas técnicas',async()=>{await require('./src/models/TechnicalSheetModel').ensure();await pool.query("CREATE TABLE IF NOT EXISTS produto_ficha_pesquisa (peca_id INT PRIMARY KEY, identidade VARCHAR(300) NOT NULL, sugestoes JSON NULL, status VARCHAR(30) NOT NULL, pesquisado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)");const [rows]=await pool.query('SELECT status,COUNT(*) AS total,MAX(pesquisado_em) AS ultima FROM produto_ficha_pesquisa GROUP BY status');const [[catalogo]]=await pool.query('SELECT COUNT(*) AS total FROM pecas WHERE ativo=1');return {detalhe:process.env.FICHA_AUTO_ENABLED==='false'?'Rotina desativada':'Histórico da rotina automática',status:process.env.FICHA_AUTO_ENABLED==='false'?'desativado':'ok',catalogo:Number(catalogo.total),fila:rows};})
+      probe('Fichas técnicas',async()=>{await require('./src/models/TechnicalSheetModel').ensure();await pool.query("CREATE TABLE IF NOT EXISTS produto_ficha_pesquisa (peca_id INT PRIMARY KEY, identidade VARCHAR(300) NOT NULL, sugestoes JSON NULL, status VARCHAR(30) NOT NULL, pesquisado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)");const [rows]=await pool.query('SELECT status,COUNT(*) AS total,MAX(pesquisado_em) AS ultima FROM produto_ficha_pesquisa GROUP BY status');const [[catalogo]]=await pool.query('SELECT COUNT(*) AS total FROM pecas WHERE ativo=1');return {detalhe:process.env.FICHA_AUTO_ENABLED!=='true'?'Rotina desativada':'Histórico da rotina automática',status:process.env.FICHA_AUTO_ENABLED!=='true'?'desativado':'ok',catalogo:Number(catalogo.total),fila:rows};})
     ]);res.json({ok:true,testes,executado_em:new Date().toISOString()});
   }finally{integrationTestBusy=false;}
 });
@@ -2538,7 +2459,7 @@ async function autoImportExternalDrafts({ termo, marca, modelo, ano, products })
   if (!candidates.length) return [];
 
   const imported = [];
-  const offers=await Promise.all(candidates.map(product=>extractOfferFacts(product,termo)));
+  const offers=candidates.map(product=>({title:normalizeText(product.title||termo).slice(0,300),brand:marcaRealDoAnuncio(product.brand),facts:[],link:/^https?:\/\//i.test(product.productLink||'')?product.productLink:null}));
 
   for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex += 1) {
     const product = candidates[candidateIndex];
@@ -2759,7 +2680,7 @@ async function start(){
   await pool.query('SELECT 1');
   await ensureStoreSchema();
   app.listen(PORT, () => {
-  setTimeout(atualizarFichasAutomaticamente, 30000);
+  setTimeout(atualizarFichasAutomaticamente, 120000);
   setInterval(atualizarFichasAutomaticamente, 15 * 60 * 1000).unref();
   console.log(`\n✅ Tech Peças rodando em ${API_BASE_URL}`);
   console.log('POST /api/diagnostico/analisar');
